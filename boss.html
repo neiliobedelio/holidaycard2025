@@ -39,8 +39,18 @@
             </div>
         </div>
     </div>
+
+    <button id="mute-btn"
+        style="position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.5); color: white; border: 2px solid white; padding: 10px; cursor: pointer; font-family: 'Press Start 2P', cursive;">MUTE</button>
+
     <script src="common.js"></script>
     <script src="boss.js"></script>
+    <script>
+        document.getElementById('mute-btn').addEventListener('click', function () {
+            const isMuted = soundManager.toggleMute();
+            this.textContent = isMuted ? "UNMUTE" : "MUTE";
+        });
+    </script>
 </body>
 
 </html>

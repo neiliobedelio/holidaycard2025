@@ -16,7 +16,10 @@ const assets = {
     boss2: new Image(),
     boss3: new Image(),
     bossSnowball: new Image(),
-    obstacle: new Image()
+    obstacle: new Image(),
+    roadrunnerLeft: new Image(),
+    roadrunnerBack: new Image(),
+    roadrunnerRight: new Image()
 };
 
 assets.background.src = './assets/pixel_carnival_path_bg.png';
@@ -31,6 +34,9 @@ assets.boss2.src = './assets/pixel_luchador_frame2.png';
 assets.boss3.src = './assets/pixel_luchador_frame3.png';
 assets.bossSnowball.src = './assets/pixel_boss_snowball.png';
 assets.obstacle.src = './assets/pixel_snow_fort.png';
+assets.roadrunnerLeft.src = './assets/roadrunner_left.png';
+assets.roadrunnerBack.src = './assets/roadrunner_back.png';
+assets.roadrunnerRight.src = './assets/roadrunner_right.png';
 
 // Constants
 const SHELF_DEPTH_Y = 0.45;
@@ -45,6 +51,17 @@ let bossMode = false; // Default, overridden in boss.js
 
 // Event Listeners for shared stuff
 window.addEventListener('mousemove', e => mouseX = e.clientX);
+window.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (e.touches.length > 0) {
+        mouseX = e.touches[0].clientX;
+    }
+}, { passive: false });
+window.addEventListener('touchstart', e => {
+    if (e.touches.length > 0) {
+        mouseX = e.touches[0].clientX;
+    }
+}, { passive: false });
 
 class ChristmasLights {
     constructor() {
@@ -116,7 +133,7 @@ class ChristmasLights {
     }
 }
 
-class Arm {
+class Player {
     constructor() {
         this.x = canvas.width / 2;
         this.y = canvas.height;
@@ -129,20 +146,79 @@ class Arm {
     }
 
     draw() {
-        // Draw Arm/Sleeve
-        ctx.fillStyle = '#3498db'; // Blue sleeve
-        ctx.fillRect(this.x - 20, canvas.height - 150, 40, 150);
+        let sprite = assets.roadrunnerBack; // Default center/back
 
-        // Draw Glove
-        ctx.fillStyle = '#e74c3c'; // Red glove
-        ctx.beginPath();
-        ctx.arc(this.x, canvas.height - 150, 30, 0, Math.PI * 2);
-        ctx.fill();
+        if (this.x < canvas.width / 3) {
+            sprite = assets.roadrunnerLeft;
+        } else if (this.x > canvas.width * 2 / 3) {
+            sprite = assets.roadrunnerRight;
+        }
 
-        // Draw Snowball if ready
+        if (sprite && sprite.complete && sprite.naturalWidth !== 0) {
+            // Draw Asset
+            const size = 240;
+            ctx.drawImage(sprite, this.x - size / 2, canvas.height - size, size, size);
+        } else {
+            // Fallback: Procedural Roadrunner Placeholder
+
+            // Legs
+            ctx.strokeStyle = '#f1c40f'; // Yellow legs
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(this.x - 10, canvas.height - 40);
+            ctx.lineTo(this.x - 10, canvas.height);
+            ctx.moveTo(this.x + 10, canvas.height - 40);
+            ctx.lineTo(this.x + 10, canvas.height);
+            ctx.stroke();
+
+            // Body
+            ctx.fillStyle = '#3498db'; // Blue body
+            ctx.beginPath();
+            ctx.ellipse(this.x, canvas.height - 60, 40, 25, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Neck
+            ctx.fillStyle = '#3498db';
+            ctx.fillRect(this.x + 20, canvas.height - 100, 15, 50);
+
+            // Head
+            ctx.beginPath();
+            ctx.arc(this.x + 30, canvas.height - 110, 20, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Crest
+            ctx.fillStyle = '#9b59b6'; // Purple crest
+            ctx.beginPath();
+            ctx.moveTo(this.x + 20, canvas.height - 120);
+            ctx.lineTo(this.x + 10, canvas.height - 140);
+            ctx.lineTo(this.x + 40, canvas.height - 125);
+            ctx.fill();
+
+            // Beak
+            ctx.fillStyle = '#f1c40f'; // Yellow beak
+            ctx.beginPath();
+            ctx.moveTo(this.x + 45, canvas.height - 115);
+            ctx.lineTo(this.x + 70, canvas.height - 110);
+            ctx.lineTo(this.x + 45, canvas.height - 105);
+            ctx.fill();
+
+            // Eye
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(this.x + 35, canvas.height - 115, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(this.x + 38, canvas.height - 115, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Draw Snowball if ready (held in beak?)
         if (assets.snowball.complete) {
-            const size = 60;
-            ctx.drawImage(assets.snowball, this.x - size / 2, canvas.height - 180, size, size);
+            const size = 40;
+            // Adjust snowball position based on whether we're using the asset or procedural
+            // For simplicity, let's aim for a generic "beak/hand" area
+            ctx.drawImage(assets.snowball, this.x + 40, canvas.height - 110, size, size);
         }
     }
 }
@@ -182,9 +258,10 @@ class Snowball {
 }
 
 class Explosion {
-    constructor(x, y) {
+    constructor(x, y, scale = 1.0) {
         this.x = x;
         this.y = y;
+        this.scale = scale;
         this.timer = 0;
         this.duration = 0.5;
         this.active = true;
@@ -199,7 +276,7 @@ class Explosion {
 
     draw() {
         if (!assets.explosion.complete) return;
-        const size = 100;
+        const size = 100 * this.scale;
         ctx.globalAlpha = 1 - (this.timer / this.duration);
         ctx.drawImage(assets.explosion, this.x - size / 2, this.y - size / 2, size, size);
         ctx.globalAlpha = 1.0;
@@ -261,3 +338,147 @@ function drawBackground() {
         ctx.drawImage(assets.background, drawX, drawY, drawW, drawH);
     }
 }
+
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.isMuted = false;
+        this.bgmOscillators = [];
+        this.isPlayingBGM = false;
+    }
+
+    init() {
+        if (this.ctx) return;
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioContext();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.3; // Default volume
+        this.masterGain.connect(this.ctx.destination);
+    }
+
+    resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        } else if (!this.ctx) {
+            this.init();
+        }
+    }
+
+    toggleMute() {
+        this.isMuted = !this.isMuted;
+        if (this.masterGain) {
+            this.masterGain.gain.value = this.isMuted ? 0 : 0.3;
+        }
+        return this.isMuted;
+    }
+
+    playTone(freq, type, duration, startTime = 0) {
+        if (!this.ctx || this.isMuted) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime + startTime);
+
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime + startTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + startTime + duration);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start(this.ctx.currentTime + startTime);
+        osc.stop(this.ctx.currentTime + startTime + duration);
+    }
+
+    playNoise(duration) {
+        if (!this.ctx || this.isMuted) return;
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+
+        noise.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start();
+    }
+
+    // SFX
+    playThrow() {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(200, this.ctx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.1);
+    }
+
+    playHit() {
+        this.playNoise(0.1);
+    }
+
+    playExplosion() {
+        this.playNoise(0.4);
+    }
+
+    playJump() {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(300, this.ctx.currentTime + 0.2);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.2);
+    }
+
+    playWin() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.playTone(523.25, 'square', 0.1, 0); // C5
+        this.playTone(659.25, 'square', 0.1, 0.1); // E5
+        this.playTone(783.99, 'square', 0.1, 0.2); // G5
+        this.playTone(1046.50, 'square', 0.4, 0.3); // C6
+    }
+
+    playBGM() {
+        if (this.isPlayingBGM || !this.ctx) return;
+        this.isPlayingBGM = true;
+
+        // Simple bassline loop
+        const noteDuration = 0.2;
+        const sequence = [110, 110, 130, 110, 146, 130, 110, 98]; // A2 scale-ish
+        let noteIndex = 0;
+
+        const playNextNote = () => {
+            if (!this.isPlayingBGM) return;
+            const freq = sequence[noteIndex];
+            this.playTone(freq, 'triangle', noteDuration);
+            noteIndex = (noteIndex + 1) % sequence.length;
+            setTimeout(playNextNote, noteDuration * 1000);
+        };
+        playNextNote();
+    }
+}
+
+const soundManager = new SoundManager();

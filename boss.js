@@ -10,7 +10,7 @@ let bossSnowballs = [];
 let effects = [];
 let obstacles = [];
 let lights;
-let arm = new Arm();
+let player = new Player();
 let boss = null;
 let playerHealth = 100;
 
@@ -277,7 +277,7 @@ class BossSnowball {
     constructor(x, y) {
         this.x = x;
         this.y = y;
-        this.targetX = arm.x;
+        this.targetX = player.x;
         this.targetY = canvas.height;
         this.speed = 400;
         this.active = true;
@@ -288,6 +288,8 @@ class BossSnowball {
 
         this.vx = (dx / dist) * this.speed;
         this.vy = (dy / dist) * this.speed;
+
+        soundManager.playThrow(); // Boss throw sound
     }
 
     update(dt) {
@@ -299,9 +301,10 @@ class BossSnowball {
             this.active = false;
         }
 
-        if (this.y > canvas.height - 100 && Math.abs(this.x - arm.x) < 50) {
+        if (this.y > canvas.height - 100 && Math.abs(this.x - player.x) < 50) {
             this.active = false;
             playerTakeDamage(10);
+            soundManager.playHit(); // Player hit sound
         }
     }
 
@@ -321,7 +324,16 @@ function init() {
     resize();
     lights = new ChristmasLights();
     window.addEventListener('resize', resize);
-    window.addEventListener('mousedown', throwSnowball);
+    window.addEventListener('mousedown', () => {
+        soundManager.resume();
+        soundManager.playBGM();
+        throwSnowball();
+    });
+    window.addEventListener('touchend', () => {
+        soundManager.resume();
+        soundManager.playBGM();
+        throwSnowball();
+    });
     restartBtn.addEventListener('click', restartGame);
 
     startBossLevel();
@@ -386,14 +398,25 @@ function playerTakeDamage(amount) {
 
 function winGame() {
     gameActive = false;
+    soundManager.playWin();
     gameOverEl.classList.remove('hidden');
-    gameOverEl.querySelector('h1').textContent = "YOU WON!";
-    gameOverEl.querySelector('p').innerHTML = `The Carnival is Safe!`;
+
+    const h1 = gameOverEl.querySelector('h1');
+    h1.textContent = "VICTORY!";
+    h1.style.fontSize = "4em";
+    h1.style.color = "#f1c40f";
+    h1.style.textShadow = "4px 4px #c0392b";
+
+    const p = gameOverEl.querySelector('p');
+    p.innerHTML = "You've defeated the mighty Luchacabra!<br><br>May you have a Fun and Festive New Year!";
+    p.style.fontSize = "1.5em";
+    p.style.lineHeight = "1.5";
 }
 
 function throwSnowball() {
     if (!gameActive) return;
-    snowballs.push(new Snowball(arm.x, canvas.height - 100));
+    snowballs.push(new Snowball(player.x, canvas.height - 100));
+    soundManager.playThrow();
 }
 
 function checkCollision(snowball) {
@@ -413,13 +436,15 @@ function checkCollision(snowball) {
             const obs = obstacles[hitObstacleIndex];
             obs.health--;
 
-            effects.push(new Explosion(snowball.x, snowball.y));
+            effects.push(new Explosion(snowball.x, snowball.y, 1.0)); // Standard size for obstacles
+            soundManager.playHit(); // Hit obstacle sound
 
             if (obs.health <= 0) {
                 obstacles.splice(hitObstacleIndex, 1);
                 effects.push(new FloatingText(obs.x, obs.y, "BOOM!"));
                 // Big explosion for destruction
-                effects.push(new Explosion(obs.x, obs.y));
+                effects.push(new Explosion(obs.x, obs.y, 2.0));
+                soundManager.playExplosion();
             } else {
                 effects.push(new FloatingText(snowball.x, snowball.y, "CRACK!"));
             }
@@ -434,10 +459,13 @@ function checkCollision(snowball) {
             snowball.active = false;
             if (boss.state === 'hiding') {
                 effects.push(new FloatingText(snowball.x, snowball.y, "BLOCKED!"));
+                soundManager.playHit();
             } else {
                 boss.takeDamage(5);
-                effects.push(new Explosion(snowball.x, snowball.y));
+                effects.push(new Explosion(snowball.x, snowball.y, boss.scale)); // Scale explosion with boss
                 effects.push(new FloatingText(snowball.x, snowball.y, "HIT!"));
+                effects.push(new FloatingText(player.x, player.y - 120, "Meep Meep!")); // Roadrunner sound text
+                soundManager.playHit();
             }
             return;
         }
@@ -465,7 +493,7 @@ function gameLoop(timestamp) {
 
     if (gameActive) {
         lights.update(dt);
-        arm.update();
+        player.update();
         snowballs.forEach(s => s.update(dt));
         snowballs = snowballs.filter(s => s.active);
         if (boss) boss.update(dt);
@@ -492,7 +520,7 @@ function gameLoop(timestamp) {
     snowballs.forEach(s => s.draw());
     bossSnowballs.forEach(s => s.draw());
     effects.forEach(e => e.draw());
-    arm.draw();
+    player.draw();
 
     requestAnimationFrame(gameLoop);
 }
